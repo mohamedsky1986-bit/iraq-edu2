@@ -31,6 +31,31 @@ const sanitizeForumHtml = (html: string) => {
   const result = document.createElement('div'); parsed.body.childNodes.forEach(child => { const safe = clean(child); if (safe) result.appendChild(safe); }); return result.innerHTML;
 };
 
+
+// تنسيق آمن لمحتوى مكتبة النابغة المكتوب من محرر الإدارة.
+const renderLibraryMarkup = (value: string) => {
+  const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/\'/g, '&#39;');
+  return String(value || '').split('\n').map((line) => {
+    let safe = escape(line);
+    if (safe.startsWith('### ')) return `<h3>${safe.slice(4)}</h3>`;
+    if (safe.startsWith('## ')) return `<h2>${safe.slice(3)}</h2>`;
+    if (safe.startsWith('# ')) return `<h1>${safe.slice(2)}</h1>`;
+    safe = safe.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*(.+?)\*/g, '<em>$1</em>')
+      .replace(/==(.+?)==/g, '<mark>$1</mark>')
+      .replace(/__([^_]+)__/g, '<u>$1</u>')
+      .replace(/\{\{blue\}\}([\s\S]+?)\{\{\/blue\}\}/g, '<span class=\"library-blue\">$1</span>')
+      .replace(/\{\{green\}\}([\s\S]+?)\{\{\/green\}\}/g, '<span class=\"library-green\">$1</span>')
+      .replace(/\{\{red\}\}([\s\S]+?)\{\{\/red\}\}/g, '<span class=\"library-red\">$1</span>')
+      .replace(/`(.+?)`/g, '<code>$1</code>');
+    if (/^[-•] /.test(safe)) return `<div class="library-bullet">• ${safe.slice(2)}</div>`;
+    return safe ? `<p>${safe}</p>` : '<div class="library-spacer"></div>';
+  }).join('');
+};
+
+const safeLibraryImageUrl = (value: string) => {
+  try { const url = new URL(value); return url.protocol === 'https:' ? url.href : ''; } catch { return ''; }
+};
 // استخراج اسم الفصل من بيانات الدرس أو عنوانه حتى تظهر الشروحات مجزأة.
 const getLessonChapter = (note: any) => {
   const explicit = String(note?.chapterName || note?.chapter || note?.unit || note?.sectionName || '').trim();
@@ -1221,6 +1246,17 @@ export function App() {
   const [newLibraryYear, setNewLibraryYear] = useState('');
   const [newLibraryRound, setNewLibraryRound] = useState('');
   const [newLibraryContent, setNewLibraryContent] = useState('');
+  const [newLibraryImageUrl, setNewLibraryImageUrl] = useState('');
+  const libraryContentRef = useRef<HTMLTextAreaElement | null>(null);
+  const insertLibraryFormat = (before: string, after = before) => {
+    const area = libraryContentRef.current;
+    if (!area) return;
+    const start = area.selectionStart; const end = area.selectionEnd;
+    const selected = newLibraryContent.slice(start, end) || 'النص هنا';
+    const next = newLibraryContent.slice(0, start) + before + selected + after + newLibraryContent.slice(end);
+    setNewLibraryContent(next);
+    requestAnimationFrame(() => { area.focus(); const cursor = start + before.length + selected.length + after.length; area.setSelectionRange(cursor, cursor); });
+  };
   const [newLibraryPdfUrl, setNewLibraryPdfUrl] = useState('');
   const [newLibraryVip, setNewLibraryVip] = useState(false);
   const [librarySaving, setLibrarySaving] = useState(false);
@@ -3743,6 +3779,7 @@ export function App() {
                 )}
               </div>
 
+              <style>{`.library-rich-preview h1,.library-rich-preview h2,.library-rich-preview h3{font-weight:900;color:#172554;margin:12px 0 6px}.library-rich-preview h1{font-size:1.35rem}.library-rich-preview h2{font-size:1.15rem;border-right:4px solid #d97706;padding-right:9px}.library-rich-preview h3{font-size:1rem}.library-rich-preview strong{font-weight:900;color:#0f172a}.library-rich-preview em{font-style:italic}.library-rich-preview mark{background:#fef08a;color:#713f12;padding:1px 4px;border-radius:4px}.library-rich-preview code{background:#e2e8f0;padding:2px 5px;border-radius:4px}.library-rich-preview .library-blue{color:#1d4ed8;font-weight:800}.library-rich-preview .library-green{color:#047857;font-weight:800}.library-rich-preview .library-red{color:#be123c;font-weight:800}.library-rich-preview .library-bullet{padding-right:12px;color:#334155}.library-rich-preview .library-spacer{height:8px}`}</style>
               {/* مكتبة النابغة الوزارية وأوراق الشرح - إضافة مستقلة لا تغيّر الأقسام القديمة */}
               <div hidden={activeSubjectSection !== 'library'} className="rounded-3xl border border-amber-200 bg-gradient-to-br from-slate-950 via-blue-950 to-amber-950 p-4 sm:p-6 space-y-5 text-right">
                 <div className="rounded-2xl border border-amber-300/40 bg-white/10 p-5 text-white">
@@ -3761,18 +3798,41 @@ export function App() {
                       <input value={newLibraryYear} onChange={e=>setNewLibraryYear(e.target.value)} placeholder="السنة (مثال: 2025) - اختياري" className="rounded-xl border p-3 text-xs font-bold" />
                       <input value={newLibraryRound} onChange={e=>setNewLibraryRound(e.target.value)} placeholder="الدور (الأول / الثاني / تمهيدي)" className="rounded-xl border p-3 text-xs font-bold" />
                       <input value={newLibraryPdfUrl} onChange={e=>setNewLibraryPdfUrl(e.target.value)} placeholder="رابط PDF اختياري" className="rounded-xl border p-3 text-xs" dir="ltr" />
+                      <input value={newLibraryImageUrl} onChange={e=>setNewLibraryImageUrl(e.target.value)} placeholder="رابط صورة توضيحية (https://...) اختياري" className="rounded-xl border p-3 text-xs" dir="ltr" />
                     </div>
-                    <textarea value={newLibraryContent} onChange={e=>setNewLibraryContent(e.target.value)} rows={7} placeholder="اكتب نص السؤال أو شرح الورقة هنا. يمكنك وضع السؤال ثم الحل النموذجي بخطوات واضحة..." className="w-full rounded-xl border p-3 text-xs leading-7 font-medium" />
+                    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
+                      <div className="flex flex-wrap items-center gap-2 border-b bg-white p-2">
+                        <span className="ml-auto px-2 text-[11px] font-black text-slate-500">محرر التنسيق</span>
+                        <button type="button" onClick={()=>insertLibraryFormat('**')} className="rounded-lg border px-3 py-2 text-xs font-black hover:bg-amber-50" title="خط عريض">B عريض</button>
+                        <button type="button" onClick={()=>insertLibraryFormat('*')} className="rounded-lg border px-3 py-2 text-xs italic hover:bg-amber-50" title="خط مائل">مائل</button>
+                        <button type="button" onClick={()=>insertLibraryFormat('==')} className="rounded-lg border px-3 py-2 text-xs font-bold text-amber-800 hover:bg-amber-50">تمييز</button>
+                        <button type="button" onClick={()=>insertLibraryFormat('## ', '')} className="rounded-lg border px-3 py-2 text-xs font-black hover:bg-amber-50">عنوان</button>
+                        <button type="button" onClick={()=>insertLibraryFormat('- ', '')} className="rounded-lg border px-3 py-2 text-xs font-bold hover:bg-amber-50">• قائمة</button>
+                        <button type="button" onClick={()=>insertLibraryFormat('__')} className="rounded-lg border px-3 py-2 text-xs font-bold underline hover:bg-amber-50">تسطير</button>
+                        <button type="button" onClick={()=>insertLibraryFormat('{{blue}}', '{{/blue}}')} className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-black text-blue-700">أزرق</button>
+                        <button type="button" onClick={()=>insertLibraryFormat('{{green}}', '{{/green}}')} className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-black text-emerald-700">أخضر</button>
+                        <button type="button" onClick={()=>insertLibraryFormat('{{red}}', '{{/red}}')} className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-black text-rose-700">أحمر</button>
+                      </div>
+                      <textarea ref={libraryContentRef} value={newLibraryContent} onChange={e=>setNewLibraryContent(e.target.value)} rows={9} placeholder="اكتب الشرح أو السؤال والحل... حدد النص ثم اختر تنسيقاً من الشريط.
+**نص عريض** · *نص مائل* · ==معلومة مهمة==
+## عنوان فرعي
+- نقطة مهمة" className="w-full bg-white p-4 text-sm leading-8 font-medium outline-none" />
+                      <div className="border-t bg-slate-50 p-3">
+                        <div className="mb-2 text-[10px] font-black text-slate-500">معاينة مباشرة</div>
+                        <div className="library-rich-preview rounded-xl bg-white p-4 text-sm leading-8 text-slate-800" dangerouslySetInnerHTML={{__html:renderLibraryMarkup(newLibraryContent || 'ستظهر معاينة تنسيق الشرح هنا...')}} />
+                        {safeLibraryImageUrl(newLibraryImageUrl) && <img src={safeLibraryImageUrl(newLibraryImageUrl)} alt="معاينة الصورة المرفقة" className="mt-3 max-h-64 max-w-full rounded-xl border object-contain" />}
+                      </div>
+                    </div>
                     <label className="flex items-center gap-2 text-xs font-bold text-slate-700"><input type="checkbox" checked={newLibraryVip} onChange={e=>setNewLibraryVip(e.target.checked)} /> محتوى VIP</label>
                     <button disabled={librarySaving || !newLibraryTitle.trim() || (!newLibraryContent.trim() && !newLibraryPdfUrl.trim())} onClick={async()=>{
                       if (!newLibraryTitle.trim() || (!newLibraryContent.trim() && !newLibraryPdfUrl.trim())) return;
                       setLibrarySaving(true);
                       try {
-                        const item = { id: Date.now().toString(), title: newLibraryTitle.trim(), chapter: newLibraryChapter.trim() || 'غير محدد', kind: newLibraryKind, year: newLibraryYear.trim(), round: newLibraryRound.trim(), content: newLibraryContent.trim(), pdfUrl: newLibraryPdfUrl.trim(), isVip: newLibraryVip, createdAt: new Date().toISOString() };
+                        const item = { id: Date.now().toString(), title: newLibraryTitle.trim(), imageUrl: safeLibraryImageUrl(newLibraryImageUrl), chapter: newLibraryChapter.trim() || 'غير محدد', kind: newLibraryKind, year: newLibraryYear.trim(), round: newLibraryRound.trim(), content: newLibraryContent.trim(), pdfUrl: newLibraryPdfUrl.trim(), isVip: newLibraryVip, createdAt: new Date().toISOString() };
                         const updatedItems = [...(currentSub.libraryItems || []), item];
                         await updateDoc(doc(db, 'subjects', currentSub.id), { libraryItems: updatedItems });
                         setSubjects(subjects.map(s => s.id === currentSub.id ? {...s, libraryItems: updatedItems} : s));
-                        setNewLibraryTitle(''); setNewLibraryYear(''); setNewLibraryRound(''); setNewLibraryContent(''); setNewLibraryPdfUrl(''); setNewLibraryVip(false);
+                        setNewLibraryTitle(''); setNewLibraryYear(''); setNewLibraryRound(''); setNewLibraryContent(''); setNewLibraryImageUrl(''); setNewLibraryPdfUrl(''); setNewLibraryVip(false);
                         setSuccessMessage('تمت إضافة المحتوى إلى مكتبة النابغة.'); setTimeout(()=>setSuccessMessage(null),3000);
                       } catch (error) { console.error('Nabigha library save failed:', error); alert('تعذرت الإضافة. تحقق من اتصال Firestore وصلاحيات الكتابة.'); }
                       finally { setLibrarySaving(false); }
@@ -3784,8 +3844,9 @@ export function App() {
                   const chapters = Array.from(new Set(entries.map((item:any)=>item.chapter || 'غير محدد')));
                   if (!entries.length) return <div className="rounded-2xl bg-white p-8 text-center text-sm font-bold text-slate-500">لا توجد مواد في المكتبة لهذا الفصل حالياً. يمكن للإدارة إضافة أول محتوى من النموذج أعلاه.</div>;
                   return <div className="space-y-4">{chapters.map((chapter:any)=><section key={chapter} className="rounded-2xl bg-white p-4 space-y-3"><h5 className="border-b border-amber-200 pb-2 font-black text-slate-900">📚 {chapter}</h5><div className="grid grid-cols-1 lg:grid-cols-2 gap-3">{entries.filter((item:any)=>item.chapter===chapter).map((item:any)=><article key={item.id} className="rounded-xl border border-slate-200 p-4 space-y-3"><div className="flex items-start justify-between gap-2"><div><span className="text-[10px] font-black text-amber-700">{item.kind==='ministerial'?'سؤال وزاري':'ورقة شرح / ملزمة'}</span><h6 className="mt-1 font-black text-slate-900 text-sm">{item.title}</h6><p className="mt-1 text-[10px] text-slate-500">{[item.year,item.round].filter(Boolean).join(' · ') || 'محتوى تعليمي'}</p></div>{item.isVip && <span className="rounded-full bg-amber-100 px-2 py-1 text-[10px] font-black text-amber-800">VIP</span>}</div>
-                    {item.content && <div className="max-h-48 overflow-auto rounded-lg bg-amber-50/70 p-3 text-xs leading-7 text-slate-800 whitespace-pre-wrap">{item.content}</div>}
-                    <div className="flex flex-wrap gap-2"><button onClick={()=>{const safe=(value:any)=>String(value||'').replace(/[&<>"']/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]||c)); const w=window.open('','_blank','width=900,height=700'); if(!w){alert('اسمح بفتح النوافذ المنبثقة لعرض الورقة.');return;} w.document.write(`<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>${safe(item.title)}</title><style>body{font-family:Arial,sans-serif;margin:40px;color:#172554;line-height:2}header{background:#172554;color:#facc15;padding:22px;border-radius:14px;text-align:center}main{white-space:pre-wrap;font-size:17px;padding:25px;border:1px solid #ddd;margin-top:20px}small{color:#64748b}</style><header><h1>النابغة التعليمية</h1><h2>${safe(item.title)}</h2><small>${safe(currentSub.name)} — ${safe(chapter)}</small></header><main>${safe(item.content)}</main><script>window.onload=()=>window.print()<\/script></html>`);w.document.close();}} className="rounded-lg bg-slate-900 px-3 py-2 text-[10px] font-bold text-white">🖨️ طباعة / حفظ PDF</button>{item.pdfUrl && <button onClick={()=>window.open(item.pdfUrl,'_blank','noopener,noreferrer')} className="rounded-lg bg-amber-600 px-3 py-2 text-[10px] font-bold text-white">📄 فتح PDF</button>}{isAdmin && <button onClick={async()=>{if(!window.confirm('حذف هذا المحتوى من المكتبة؟'))return;const updatedItems=(currentSub.libraryItems||[]).filter((x:any)=>x.id!==item.id);await updateDoc(doc(db,'subjects',currentSub.id),{libraryItems:updatedItems});setSubjects(subjects.map(s=>s.id===currentSub.id?{...s,libraryItems:updatedItems}:s));}} className="rounded-lg bg-rose-50 px-3 py-2 text-[10px] font-bold text-rose-700">حذف</button>}</div>
+                    {item.imageUrl && safeLibraryImageUrl(item.imageUrl) && <img src={safeLibraryImageUrl(item.imageUrl)} alt={item.title} className="max-h-64 w-full rounded-xl border border-amber-100 bg-slate-50 object-contain" loading="lazy" />}
+                    {item.content && <div className="library-rich-preview max-h-64 overflow-auto rounded-lg bg-amber-50/70 p-3 text-xs leading-7 text-slate-800" dangerouslySetInnerHTML={{__html:renderLibraryMarkup(item.content)}} />}
+                    <div className="flex flex-wrap gap-2"><button onClick={()=>{const safe=(value:any)=>String(value||'').replace(/[&<>"']/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]||c)); const w=window.open('','_blank','width=900,height=700'); if(!w){alert('اسمح بفتح النوافذ المنبثقة لعرض الورقة.');return;} w.document.write(`<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>${safe(item.title)}</title><style>body{font-family:Arial,sans-serif;margin:40px;color:#172554;line-height:2}header{background:#172554;color:#facc15;padding:22px;border-radius:14px;text-align:center}main{white-space:pre-wrap;font-size:17px;padding:25px;border:1px solid #ddd;margin-top:20px}small{color:#64748b}</style><header><h1>النابغة التعليمية</h1><h2>${safe(item.title)}</h2><small>${safe(currentSub.name)} — ${safe(chapter)}</small></header>${safeLibraryImageUrl(item.imageUrl||'') ? `<img src="${safeLibraryImageUrl(item.imageUrl||'')}" style="display:block;max-width:100%;max-height:420px;margin:24px auto;object-fit:contain"/>` : ''}<main>${renderLibraryMarkup(item.content||'')}</main><script>window.onload=()=>window.print()<\/script></html>`);w.document.close();}} className="rounded-lg bg-slate-900 px-3 py-2 text-[10px] font-bold text-white">🖨️ طباعة / حفظ PDF</button>{item.pdfUrl && <button onClick={()=>window.open(item.pdfUrl,'_blank','noopener,noreferrer')} className="rounded-lg bg-amber-600 px-3 py-2 text-[10px] font-bold text-white">📄 فتح PDF</button>}{isAdmin && <button onClick={async()=>{if(!window.confirm('حذف هذا المحتوى من المكتبة؟'))return;const updatedItems=(currentSub.libraryItems||[]).filter((x:any)=>x.id!==item.id);await updateDoc(doc(db,'subjects',currentSub.id),{libraryItems:updatedItems});setSubjects(subjects.map(s=>s.id===currentSub.id?{...s,libraryItems:updatedItems}:s));}} className="rounded-lg bg-rose-50 px-3 py-2 text-[10px] font-bold text-rose-700">حذف</button>}</div>
                   </article>)}</div></section>)}</div>;
                 })()}
               </div>
