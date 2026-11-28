@@ -597,7 +597,7 @@ export function App() {
 
   const [selectedSubjectId, setSelectedSubjectId] = useState<string | null>(null);
   const [selectedChapter, setSelectedChapter] = useState(''); // فارغ = لم يختر الطالب فصلاً بعد
-  const [activeSubjectSection, setActiveSubjectSection] = useState<'lessons'|'videos'|'booklets'|'exams'>('lessons');
+  const [activeSubjectSection, setActiveSubjectSection] = useState<'lessons'|'videos'|'booklets'|'library'|'exams'>('lessons');
 
 
   // تسجيل وجود المتصفح: لا يجمع اسماً للزائر المجهول، ويحدّث نفس الوثيقة بدلاً من إنشاء زيارات متكررة.
@@ -628,6 +628,7 @@ export function App() {
         ? activeSubjectSection === 'lessons' ? 'الشروحات'
           : activeSubjectSection === 'videos' ? 'الفيديوات'
           : activeSubjectSection === 'booklets' ? 'الملازم'
+          : activeSubjectSection === 'library' ? 'مكتبة النابغة'
           : activeSubjectSection === 'exams' ? 'الامتحانات' : ''
         : '';
       void setDoc(visitorRef, {
@@ -1213,6 +1214,16 @@ export function App() {
   const [newBookletTitle, setNewBookletTitle] = useState('');
   const [newBookletUrl, setNewBookletUrl] = useState('');
   const [newBookletVip, setNewBookletVip] = useState(false);
+  // مكتبة النابغة: أوراق شرح ووزاريات مستقلة لكل فصل، محفوظة داخل وثيقة المادة نفسها.
+  const [newLibraryTitle, setNewLibraryTitle] = useState('');
+  const [newLibraryChapter, setNewLibraryChapter] = useState('الفصل الأول');
+  const [newLibraryKind, setNewLibraryKind] = useState<'ministerial'|'worksheet'>('ministerial');
+  const [newLibraryYear, setNewLibraryYear] = useState('');
+  const [newLibraryRound, setNewLibraryRound] = useState('');
+  const [newLibraryContent, setNewLibraryContent] = useState('');
+  const [newLibraryPdfUrl, setNewLibraryPdfUrl] = useState('');
+  const [newLibraryVip, setNewLibraryVip] = useState(false);
+  const [librarySaving, setLibrarySaving] = useState(false);
 
   const [quizTitle, setQuizTitle] = useState('');
   const [quizIsVip, setQuizIsVip] = useState(false);
@@ -3356,10 +3367,11 @@ export function App() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                 <button onClick={() => setActiveSubjectSection('lessons')} className={`rounded-xl p-3 text-sm font-black border ${activeSubjectSection==='lessons'?'bg-amber-500 text-white border-amber-500':'bg-white text-slate-700'}`}>📖 الشروحات</button>
                 <button onClick={() => setActiveSubjectSection('videos')} className={`rounded-xl p-3 text-sm font-black border ${activeSubjectSection==='videos'?'bg-indigo-600 text-white border-indigo-600':'bg-white text-slate-700'}`}>🎬 الفيديوات</button>
                 <button onClick={() => setActiveSubjectSection('booklets')} className={`rounded-xl p-3 text-sm font-black border ${activeSubjectSection==='booklets'?'bg-emerald-600 text-white border-emerald-600':'bg-white text-slate-700'}`}>📚 الملازم</button>
+                <button onClick={() => setActiveSubjectSection('library')} className={`rounded-xl p-3 text-sm font-black border ${activeSubjectSection==='library'?'bg-amber-700 text-white border-amber-700':'bg-white text-amber-800'}`}>🏆 الوزاريات وأوراق الشرح</button>
                 <button onClick={() => setActiveSubjectSection('exams')} className={`rounded-xl p-3 text-sm font-black border ${activeSubjectSection==='exams'?'bg-violet-600 text-white border-violet-600':'bg-white text-slate-700'}`}>📝 الامتحانات</button>
               </div>
 
@@ -3729,6 +3741,53 @@ export function App() {
                     }} className="w-full py-2 bg-emerald-600 text-white rounded-lg text-xs font-bold cursor-pointer">+ نشر الملزمة</button>
                   </div>
                 )}
+              </div>
+
+              {/* مكتبة النابغة الوزارية وأوراق الشرح - إضافة مستقلة لا تغيّر الأقسام القديمة */}
+              <div hidden={activeSubjectSection !== 'library'} className="rounded-3xl border border-amber-200 bg-gradient-to-br from-slate-950 via-blue-950 to-amber-950 p-4 sm:p-6 space-y-5 text-right">
+                <div className="rounded-2xl border border-amber-300/40 bg-white/10 p-5 text-white">
+                  <div className="text-xs font-black tracking-wide text-amber-300">مكتبة النابغة التعليمية</div>
+                  <h4 className="mt-2 text-xl sm:text-2xl font-black">الوزاريات وأوراق الشرح</h4>
+                  <p className="mt-2 text-xs sm:text-sm text-slate-200">محتوى مرتب حسب الفصل، مع قراءة داخل المنصة ونسخة قابلة للطباعة أو PDF.</p>
+                  <div className="mt-3 flex flex-wrap gap-2 text-[10px] font-bold"><span className="rounded-full bg-amber-400/20 px-3 py-1 text-amber-200">كحلي وذهبي</span><span className="rounded-full bg-white/10 px-3 py-1">حسب الفصل</span><span className="rounded-full bg-white/10 px-3 py-1">قراءة وطباعة</span></div>
+                </div>
+                {isAdmin && (
+                  <div className="rounded-2xl border border-amber-300/40 bg-white p-4 space-y-3">
+                    <h5 className="font-black text-slate-900">＋ إضافة محتوى جديد للمكتبة</h5>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input value={newLibraryTitle} onChange={e=>setNewLibraryTitle(e.target.value)} placeholder="عنوان السؤال أو ورقة الشرح" className="rounded-xl border p-3 text-xs font-bold" />
+                      <input value={newLibraryChapter} onChange={e=>setNewLibraryChapter(e.target.value)} placeholder="الفصل (مثال: الفصل الأول)" className="rounded-xl border p-3 text-xs font-bold" />
+                      <select value={newLibraryKind} onChange={e=>setNewLibraryKind(e.target.value as 'ministerial'|'worksheet')} className="rounded-xl border p-3 text-xs font-bold"><option value="ministerial">سؤال وزاري</option><option value="worksheet">ورقة شرح / ملزمة فصل</option></select>
+                      <input value={newLibraryYear} onChange={e=>setNewLibraryYear(e.target.value)} placeholder="السنة (مثال: 2025) - اختياري" className="rounded-xl border p-3 text-xs font-bold" />
+                      <input value={newLibraryRound} onChange={e=>setNewLibraryRound(e.target.value)} placeholder="الدور (الأول / الثاني / تمهيدي)" className="rounded-xl border p-3 text-xs font-bold" />
+                      <input value={newLibraryPdfUrl} onChange={e=>setNewLibraryPdfUrl(e.target.value)} placeholder="رابط PDF اختياري" className="rounded-xl border p-3 text-xs" dir="ltr" />
+                    </div>
+                    <textarea value={newLibraryContent} onChange={e=>setNewLibraryContent(e.target.value)} rows={7} placeholder="اكتب نص السؤال أو شرح الورقة هنا. يمكنك وضع السؤال ثم الحل النموذجي بخطوات واضحة..." className="w-full rounded-xl border p-3 text-xs leading-7 font-medium" />
+                    <label className="flex items-center gap-2 text-xs font-bold text-slate-700"><input type="checkbox" checked={newLibraryVip} onChange={e=>setNewLibraryVip(e.target.checked)} /> محتوى VIP</label>
+                    <button disabled={librarySaving || !newLibraryTitle.trim() || (!newLibraryContent.trim() && !newLibraryPdfUrl.trim())} onClick={async()=>{
+                      if (!newLibraryTitle.trim() || (!newLibraryContent.trim() && !newLibraryPdfUrl.trim())) return;
+                      setLibrarySaving(true);
+                      try {
+                        const item = { id: Date.now().toString(), title: newLibraryTitle.trim(), chapter: newLibraryChapter.trim() || 'غير محدد', kind: newLibraryKind, year: newLibraryYear.trim(), round: newLibraryRound.trim(), content: newLibraryContent.trim(), pdfUrl: newLibraryPdfUrl.trim(), isVip: newLibraryVip, createdAt: new Date().toISOString() };
+                        const updatedItems = [...(currentSub.libraryItems || []), item];
+                        await updateDoc(doc(db, 'subjects', currentSub.id), { libraryItems: updatedItems });
+                        setSubjects(subjects.map(s => s.id === currentSub.id ? {...s, libraryItems: updatedItems} : s));
+                        setNewLibraryTitle(''); setNewLibraryYear(''); setNewLibraryRound(''); setNewLibraryContent(''); setNewLibraryPdfUrl(''); setNewLibraryVip(false);
+                        setSuccessMessage('تمت إضافة المحتوى إلى مكتبة النابغة.'); setTimeout(()=>setSuccessMessage(null),3000);
+                      } catch (error) { console.error('Nabigha library save failed:', error); alert('تعذرت الإضافة. تحقق من اتصال Firestore وصلاحيات الكتابة.'); }
+                      finally { setLibrarySaving(false); }
+                    }} className="w-full rounded-xl bg-gradient-to-l from-amber-600 to-yellow-500 p-3 text-xs font-black text-white disabled:opacity-50">{librarySaving ? 'جارٍ الحفظ...' : 'حفظ في مكتبة النابغة'}</button>
+                  </div>
+                )}
+                {(() => {
+                  const entries = (currentSub.libraryItems || []).filter((item:any) => isAdmin || !item.isVip || isVipActive);
+                  const chapters = Array.from(new Set(entries.map((item:any)=>item.chapter || 'غير محدد')));
+                  if (!entries.length) return <div className="rounded-2xl bg-white p-8 text-center text-sm font-bold text-slate-500">لا توجد مواد في المكتبة لهذا الفصل حالياً. يمكن للإدارة إضافة أول محتوى من النموذج أعلاه.</div>;
+                  return <div className="space-y-4">{chapters.map((chapter:any)=><section key={chapter} className="rounded-2xl bg-white p-4 space-y-3"><h5 className="border-b border-amber-200 pb-2 font-black text-slate-900">📚 {chapter}</h5><div className="grid grid-cols-1 lg:grid-cols-2 gap-3">{entries.filter((item:any)=>item.chapter===chapter).map((item:any)=><article key={item.id} className="rounded-xl border border-slate-200 p-4 space-y-3"><div className="flex items-start justify-between gap-2"><div><span className="text-[10px] font-black text-amber-700">{item.kind==='ministerial'?'سؤال وزاري':'ورقة شرح / ملزمة'}</span><h6 className="mt-1 font-black text-slate-900 text-sm">{item.title}</h6><p className="mt-1 text-[10px] text-slate-500">{[item.year,item.round].filter(Boolean).join(' · ') || 'محتوى تعليمي'}</p></div>{item.isVip && <span className="rounded-full bg-amber-100 px-2 py-1 text-[10px] font-black text-amber-800">VIP</span>}</div>
+                    {item.content && <div className="max-h-48 overflow-auto rounded-lg bg-amber-50/70 p-3 text-xs leading-7 text-slate-800 whitespace-pre-wrap">{item.content}</div>}
+                    <div className="flex flex-wrap gap-2"><button onClick={()=>{const safe=(value:any)=>String(value||'').replace(/[&<>"']/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]||c)); const w=window.open('','_blank','width=900,height=700'); if(!w){alert('اسمح بفتح النوافذ المنبثقة لعرض الورقة.');return;} w.document.write(`<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>${safe(item.title)}</title><style>body{font-family:Arial,sans-serif;margin:40px;color:#172554;line-height:2}header{background:#172554;color:#facc15;padding:22px;border-radius:14px;text-align:center}main{white-space:pre-wrap;font-size:17px;padding:25px;border:1px solid #ddd;margin-top:20px}small{color:#64748b}</style><header><h1>النابغة التعليمية</h1><h2>${safe(item.title)}</h2><small>${safe(currentSub.name)} — ${safe(chapter)}</small></header><main>${safe(item.content)}</main><script>window.onload=()=>window.print()<\/script></html>`);w.document.close();}} className="rounded-lg bg-slate-900 px-3 py-2 text-[10px] font-bold text-white">🖨️ طباعة / حفظ PDF</button>{item.pdfUrl && <button onClick={()=>window.open(item.pdfUrl,'_blank','noopener,noreferrer')} className="rounded-lg bg-amber-600 px-3 py-2 text-[10px] font-bold text-white">📄 فتح PDF</button>}{isAdmin && <button onClick={async()=>{if(!window.confirm('حذف هذا المحتوى من المكتبة؟'))return;const updatedItems=(currentSub.libraryItems||[]).filter((x:any)=>x.id!==item.id);await updateDoc(doc(db,'subjects',currentSub.id),{libraryItems:updatedItems});setSubjects(subjects.map(s=>s.id===currentSub.id?{...s,libraryItems:updatedItems}:s));}} className="rounded-lg bg-rose-50 px-3 py-2 text-[10px] font-bold text-rose-700">حذف</button>}</div>
+                  </article>)}</div></section>)}</div>;
+                })()}
               </div>
 
               {/* د) الامتحانات (مع خاصية الاستيراد السريع للأسئلة التفاعلية المضافة سابقاً) */}
